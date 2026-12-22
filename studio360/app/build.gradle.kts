@@ -53,6 +53,6 @@ dependencies {
     implementation("androidx.media3:media3-common:$media3")
 
     // Official SDK, same version as the initial working variant (9dc4ba1).
-    implementation("com.arashivision.sdk:sdk-camera:2.1.5")
-    implementation("com.arashivision.sdk:sdk-media:2.1.5")
+    implementation("com.arashivision.sdk:sdk-camera:2.3.2")
+    implementation("com.arashivision.sdk:sdk-media:2.3.2")
 }

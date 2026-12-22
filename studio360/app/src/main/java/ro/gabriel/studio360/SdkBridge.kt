@@ -6,7 +6,7 @@ import com.arashivision.sdk.camera.InstaCameraSDK
 
 /**
  * Bridge to the official camera SDK (com.arashivision.sdk:sdk-camera
- * 2.1.5, the same version as the initial working variant in this repo,
+ * 2.3.2, from the SDK archive Gabriel provided (same demo as the initial
  * commit 9dc4ba1 "Prima incarcare").
  *
  * The SDK is only initialized when Gabriel explicitly taps the button in
