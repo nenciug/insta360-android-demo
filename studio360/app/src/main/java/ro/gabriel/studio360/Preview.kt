@@ -412,21 +412,40 @@ object CameraController {
         }
     }
 
+    /** Downloads at original quality (the SDK transfers the camera files as-is). */
     fun download(scope: CoroutineScope, work: WorkWrapper, onDone: (String) -> Unit) {
-        downloadProgress = "Descarc… 0%"
         scope.launch {
-            work.download { total, progress ->
-                val pct = if (total > 0) (progress * 100 / total) else 0
-                downloadProgress = "Descarc… $pct% (${progress / 1048576} / ${total / 1048576} MB)"
-            }.onSuccess {
-                downloadProgress = null
-                onDone("Descărcat pe telefon. Îl găsești în Album.")
-                loadWorks(scope)
-            }.onFailure {
-                downloadProgress = null
-                onDone("Descărcarea a eșuat: ${it.message}")
-            }
+            val ok = downloadOne(work)
+            onDone(if (ok) "Descărcat pe telefon la calitate originală. Îl găsești în Album."
+                   else "Descărcarea a eșuat. Apasă din nou pe material ca să reiei.")
+            if (ok) loadWorks(scope)
         }
+    }
+
+    fun downloadMany(scope: CoroutineScope, selected: List<WorkWrapper>, onDone: (String) -> Unit) {
+        scope.launch {
+            var done = 0
+            var failed = 0
+            for ((index, work) in selected.withIndex()) {
+                downloadProgress = "Fișierul ${index + 1} din ${selected.size}…"
+                if (downloadOne(work)) done++ else failed++
+            }
+            downloadProgress = null
+            onDone("Descărcate $done din ${selected.size} la calitate originală." +
+                if (failed > 0) " $failed au eșuat — selectează-le din nou ca să reiei." else "")
+            loadWorks(scope)
+        }
+    }
+
+    private suspend fun downloadOne(work: WorkWrapper): Boolean {
+        downloadProgress = "Descarc… 0%"
+        var success = false
+        work.download { total, progress ->
+            val pct = if (total > 0) (progress * 100 / total) else 0
+            downloadProgress = "Descarc… $pct% (${progress / 1048576} / ${total / 1048576} MB)"
+        }.onSuccess { success = true }.onFailure { success = false }
+        downloadProgress = null
+        return success
     }
 }
 
@@ -468,6 +487,7 @@ fun LivePreviewCard() {
 @Composable
 fun CameraMediaSection(onDownloaded: (String) -> Unit) {
     val scope = rememberCoroutineScope()
+    val selected = remember { mutableStateListOf<String>() }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -496,6 +516,21 @@ fun CameraMediaSection(onDownloaded: (String) -> Unit) {
                 CameraController.downloadProgress?.let {
                     Text(it, color = Color(0xFFFFC400), fontWeight = FontWeight.SemiBold)
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        selected.clear()
+                        selected += CameraController.works.map { it.getIdenticalKey() }
+                    }) { Text("Selectează tot") }
+                    Button(
+                        onClick = {
+                            val chosen = CameraController.works
+                                .filter { it.getIdenticalKey() in selected }
+                            selected.clear()
+                            CameraController.downloadMany(scope, chosen, onDownloaded)
+                        },
+                        enabled = selected.isNotEmpty()
+                    ) { Text("Descarcă selectate (${selected.size})") }
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -503,12 +538,13 @@ fun CameraMediaSection(onDownloaded: (String) -> Unit) {
                     modifier = Modifier.height(420.dp)
                 ) {
                     items(CameraController.works, key = { it.getIdenticalKey() }) { work ->
-                        WorkCell(work) {
-                            CameraController.download(scope, work, onDownloaded)
+                        WorkCell(work, selected = work.getIdenticalKey() in selected) {
+                            val key = work.getIdenticalKey()
+                            if (key in selected) selected -= key else selected += key
                         }
                     }
                 }
-                Text("Apasă pe un material ca să-l descarci pe telefon. După descărcare apare în Album, de unde îl poți edita.",
+                Text("Apasă pe materiale ca să le selectezi, apoi „Descarcă selectate” — calitate originală, cu progres. După descărcare apar în Album, de unde le poți edita.",
                     color = Color(0xFF8A94A8), fontSize = 13.sp)
             }
         }
@@ -516,7 +552,7 @@ fun CameraMediaSection(onDownloaded: (String) -> Unit) {
 }
 
 @Composable
-private fun WorkCell(work: WorkWrapper, onClick: () -> Unit) {
+private fun WorkCell(work: WorkWrapper, selected: Boolean, onClick: () -> Unit) {
     var thumb by remember(work.getIdenticalKey()) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(work.getIdenticalKey()) {
         thumb = withContext(Dispatchers.IO) { runCatching { work.loadThumbnail() }.getOrNull() }
@@ -533,6 +569,11 @@ private fun WorkCell(work: WorkWrapper, onClick: () -> Unit) {
                 bitmap = it.asImageBitmap(), contentDescription = null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             )
+        }
+        if (selected) {
+            Text("✓", color = Color(0xFFFFC400), fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Column(modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)) {
             Text(

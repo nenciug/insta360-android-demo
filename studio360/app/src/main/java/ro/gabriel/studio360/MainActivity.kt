@@ -179,7 +179,7 @@ private fun StudioApp() {
                     onPick = { selected = it; tab = Tab.EDITOR }
                 )
                 Tab.CAMERA -> CameraScreen()
-                Tab.EDITOR -> EditorScreen(item = selected, media = media) { selected = it }
+                Tab.EDITOR -> StudioEditorScreen(item = selected, media = media) { selected = it }
                 Tab.ME -> MeScreen(mediaCount = media.size)
             }
         }
@@ -602,8 +602,14 @@ private fun CameraScreen() {
     ) { }
 
     fun run(label: String, block: suspend () -> String) {
-        log = "$label…"
-        scope.launch { log = "$label:\n${block()}" }
+        log = "⏳ $label…"
+        scope.launch {
+            val result = block()
+            val failed = result.startsWith("Eroare") || result.contains("\"state\":\"error\"") ||
+                result.contains("error", ignoreCase = true) && result.length < 300
+            log = if (failed) "✗ $label a eșuat:\n$result"
+                  else "✓ $label — executat.\n$result"
+        }
     }
 
     Column(
@@ -663,25 +669,25 @@ private fun CameraScreen() {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { run("Verific conexiunea") { OscClient.info() } },
+                onClick = { run("Conexiune verificată ✓") { OscClient.info() } },
                 modifier = Modifier.weight(1f)
             ) { Text("Verifică conexiunea") }
             OutlinedButton(
-                onClick = { run("Listez fișierele") { OscClient.listFiles() } },
+                onClick = { run("Listă fișiere primită ✓") { OscClient.listFiles() } },
                 modifier = Modifier.weight(1f)
             ) { Text("Fișiere pe cameră") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-                onClick = { run("Fac o poză") { OscClient.takePicture() } },
+                onClick = { run("Poză făcută ✓") { OscClient.takePicture() } },
                 modifier = Modifier.weight(1f)
             ) { Text("Poză") }
             OutlinedButton(
-                onClick = { run("Pornesc înregistrarea") { OscClient.startCapture() } },
+                onClick = { run("Înregistrare pornită ✓") { OscClient.startCapture() } },
                 modifier = Modifier.weight(1f)
             ) { Text("▶ Înregistrează") }
             OutlinedButton(
-                onClick = { run("Opresc înregistrarea") { OscClient.stopCapture() } },
+                onClick = { run("Înregistrare oprită ✓") { OscClient.stopCapture() } },
                 modifier = Modifier.weight(1f)
             ) { Text("■ Stop") }
         }
@@ -717,19 +723,19 @@ private fun CameraScreen() {
 
         Text("Mod de captură", fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { run("Setez mod foto") { OscClient.setCaptureMode("image") } }, modifier = Modifier.weight(1f)) { Text("Foto") }
-            OutlinedButton(onClick = { run("Setez mod video") { OscClient.setCaptureMode("video") } }, modifier = Modifier.weight(1f)) { Text("Video") }
-            OutlinedButton(onClick = { run("Citesc setările camerei") { OscClient.getOptions() } }, modifier = Modifier.weight(1f)) { Text("Setări cameră") }
+            OutlinedButton(onClick = { run("Mod schimbat: Foto ✓") { OscClient.setCaptureMode("image") } }, modifier = Modifier.weight(1f)) { Text("Foto") }
+            OutlinedButton(onClick = { run("Mod schimbat: Video ✓") { OscClient.setCaptureMode("video") } }, modifier = Modifier.weight(1f)) { Text("Video") }
+            OutlinedButton(onClick = { run("Setări cameră citite ✓") { OscClient.getOptions() } }, modifier = Modifier.weight(1f)) { Text("Setări cameră") }
         }
         Text("Rezoluție video (unde protocolul permite)", fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { run("Setez 5.7K/30") { OscClient.setFileFormat("mp4", 5760, 2880, 30) } }, modifier = Modifier.weight(1f)) { Text("5.7K/30") }
-            OutlinedButton(onClick = { run("Setez 4K/30") { OscClient.setFileFormat("mp4", 3840, 1920, 30) } }, modifier = Modifier.weight(1f)) { Text("4K/30") }
-            OutlinedButton(onClick = { run("Setez 4K/60") { OscClient.setFileFormat("mp4", 3840, 1920, 60) } }, modifier = Modifier.weight(1f)) { Text("4K/60") }
+            OutlinedButton(onClick = { run("Rezoluție setată: 5.7K/30 ✓") { OscClient.setFileFormat("mp4", 5760, 2880, 30) } }, modifier = Modifier.weight(1f)) { Text("5.7K/30") }
+            OutlinedButton(onClick = { run("Rezoluție setată: 4K/30 ✓") { OscClient.setFileFormat("mp4", 3840, 1920, 30) } }, modifier = Modifier.weight(1f)) { Text("4K/30") }
+            OutlinedButton(onClick = { run("Rezoluție setată: 4K/60 ✓") { OscClient.setFileFormat("mp4", 3840, 1920, 60) } }, modifier = Modifier.weight(1f)) { Text("4K/60") }
         }
         Button(
             onClick = {
-                run("Descarc primul fișier din listă") {
+                run("Descărcare finalizată ✓") {
                     val listing = OscClient.listFiles()
                     val url = Regex("https?://[^\"\\s]+").find(listing)?.value
                     if (url == null) {
