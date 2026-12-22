@@ -37,6 +37,11 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build debug APK
+        env:
+          # SDK Maven credentials: set as GitHub Actions secrets.
+          # Never commit real credentials to the repository.
+          INSTA360_MAVEN_USER: ${{ secrets.INSTA360_MAVEN_USER }}
+          INSTA360_MAVEN_PASSWORD: ${{ secrets.INSTA360_MAVEN_PASSWORD }}
         run: gradle assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
