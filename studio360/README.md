@@ -19,21 +19,27 @@ Interfață complet în română, flux familiar: **Acasă / Album / Cameră / Ed
 
 ## Funcții
 
-- **Acasă**: rezumat local, materiale recente, acces rapid.
-- **Album**: galerie locală (MediaStore), filtre Toate/Video/Foto/360.
-- **Cameră**: ghid de conectare la hotspotul X5, verificare OSC, listă fișiere,
-  poză, start/stop înregistrare, scanare Wi-Fi și Bluetooth.
-- **Editor**: player, tăiere, viteză 0,25x–3x, filtru alb-negru, export local
-  cu Media3 Transformer în `Movies/360Studio`.
+- **Acasă**: rezumat local, materiale recente cu miniaturi, acces rapid.
+- **Album**: galerie telefon cu miniaturi reale + „Descărcate de pe cameră”
+  (materialele SDK descărcate, cu miniaturi, deschise direct în editorul 360).
+- **Cameră**: conectare automată Bluetooth → Wi-Fi, **preview live 360 dinamic**
+  (trage cu degetul pentru rotire/înclinare, ciupește pentru zoom), butoane
+  **Foto/Video** și **declanșator central mare** ca în aplicația originală,
+  confirmare vizibilă la fiecare comandă executată, **galeria camerei cu
+  miniaturi reale**, descărcare multiplă la calitate originală cu progres.
+- **Editor 360 (fișiere de pe cameră)**: player 360 cu gesturi prin SDK-ul
+  oficial, alegerea cadrului cu degetul, export plat (reframe) sau 360 întreg,
+  formate 9:16/16:9/1:1/4:5/2:1, rezoluții 720p/1080p/4K, tăiere, viteză,
+  ajustări imagine, text/sticker, muzică mixată; rezultatul ajunge în galerie.
+- **Editor (clipuri din galerie)**: timeline, tăiere, viteză, ajustări, text,
+  muzică, export local cu Media3 Transformer în galerie.
 - **Eu**: confidențialitate și despre.
 
 ## Limite oneste
 
-- Controlul camerei merge prin OSC, a cărui disponibilitate depinde de
-  firmware/mod. Dacă X5 nu răspunde, aplicația spune clar eroarea.
-- Preview live 360 și stitching complet ar cere SDK-ul oficial al
-  producătorului, obținut prin aplicație la producător.
-- Textul din editor e păstrat ca notă; suprapunerea pe imagine vine ulterior.
+- Preview-ul, captura, galeria și exportul 360 folosesc SDK-ul oficial
+  2.3.2 (arhiva furnizată de Gabriel), local, telefon ↔ cameră.
+- Opțiunile avansate OSC depind de firmware/mod; aplicația spune clar eroarea.
 
 ## Build
 

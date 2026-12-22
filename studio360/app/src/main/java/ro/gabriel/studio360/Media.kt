@@ -96,3 +96,33 @@ fun formatDuration(ms: Long): String {
     val s = totalSec % 60
     return "%d:%02d".format(m, s)
 }
+
+/** Copies a local file into the public gallery (Movies/Pictures /360Studio). */
+fun saveFileToGallery(context: Context, src: java.io.File, isVideo: Boolean): String? {
+    return try {
+        val name = src.name
+        val collection = if (isVideo) {
+            android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        } else {
+            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(
+                android.provider.MediaStore.MediaColumns.MIME_TYPE,
+                if (isVideo) "video/mp4" else "image/jpeg"
+            )
+            put(
+                android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                if (isVideo) "Movies/360Studio" else "Pictures/360Studio"
+            )
+        }
+        val uri = context.contentResolver.insert(collection, values) ?: return null
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            src.inputStream().use { it.copyTo(out) }
+        } ?: return null
+        if (isVideo) "Movies/360Studio/$name" else "Pictures/360Studio/$name"
+    } catch (e: Exception) {
+        null
+    }
+}

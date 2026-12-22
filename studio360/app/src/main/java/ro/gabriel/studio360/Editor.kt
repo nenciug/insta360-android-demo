@@ -153,6 +153,15 @@ fun StudioEditorScreen(item: MediaItem?, media: List<MediaItem>, onPick: (MediaI
             return@Column
         }
         Text(item.name, color = Color(0xFFB8C0D0))
+        if (item.name.lowercase().endsWith(".insv") || item.name.lowercase().endsWith(".insp")) {
+            EditorInfo(
+                "Fișier 360 brut",
+                "Acesta e fișierul brut de pe cameră. Deschide-l din Album → " +
+                    "„Descărcate de pe cameră” sau din Galeria camerei: acolo îl vezi " +
+                    "360 cu degetul și îl exporți plat sau 360, cu sunet și ajustări."
+            )
+            return@Column
+        }
 
         if (item.isVideo) {
             EditorVideoPlayer(item, speed, aspect)
@@ -432,7 +441,7 @@ private fun loadBitmap(context: Context, uri: Uri): Bitmap? = try {
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
 } catch (e: Exception) { null }
 
-private fun applyPhotoAdjustments(
+internal fun applyPhotoAdjustments(
     src: Bitmap, brightness: Float, contrast: Float, saturation: Float,
     temperature: Float, grayscale: Boolean, aspect: String,
     overlayText: String, sticker: String
@@ -521,6 +530,34 @@ private fun exportVideo(
     musicUri: Uri?, musicVolume: Float,
     onDone: (String) -> Unit
 ) {
+    exportVideoUri(
+        context, item.uri, item.durationMs, trim, splits, speed,
+        brightness, contrast, saturation, temperature, grayscale,
+        overlayText, sticker, aspect, resolution, fps, viewpoint,
+        musicUri, musicVolume
+    ) { file, msg ->
+        if (file != null) {
+            val saved = saveFileToGallery(context, file, isVideo = true)
+            onDone(
+                if (saved != null) "Gata! Clip salvat în galerie: $saved"
+                else "Gata! Clip salvat la: ${file.absolutePath}"
+            )
+        } else onDone(msg)
+    }
+}
+
+/** Media3 edit/export pipeline, reusable for gallery clips and SDK exports. */
+@UnstableApi
+internal fun exportVideoUri(
+    context: Context, uri: Uri, durationMs: Long,
+    trim: ClosedFloatingPointRange<Float>,
+    splits: List<Float>, speed: Float, brightness: Float, contrast: Float,
+    saturation: Float, temperature: Float, grayscale: Boolean,
+    overlayText: String, sticker: String, aspect: String,
+    resolution: String, fps: Int, viewpoint: Viewpoint,
+    musicUri: Uri?, musicVolume: Float,
+    onDone: (File?, String) -> Unit
+) {
     try {
         val outDir = File(context.getExternalFilesDir(null), "Movies/360Studio")
             .apply { mkdirs() }
@@ -570,11 +607,11 @@ private fun exportVideo(
 
         val editedSegments = segments.map { (from, to) ->
             val clipping = ExoMediaItem.ClippingConfiguration.Builder()
-                .setStartPositionMs((from * item.durationMs).toLong().coerceAtLeast(0))
-                .setEndPositionMs((to * item.durationMs).toLong())
+                .setStartPositionMs((from * durationMs).toLong().coerceAtLeast(0))
+                .setEndPositionMs((to * durationMs).toLong())
                 .build()
             val mediaItem = ExoMediaItem.Builder()
-                .setUri(item.uri).setClippingConfiguration(clipping).build()
+                .setUri(uri).setClippingConfiguration(clipping).build()
             EditedMediaItem.Builder(mediaItem)
                 .setEffects(Effects(emptyList(), videoEffects))
                 .setFrameRate(fps)
@@ -593,16 +630,16 @@ private fun exportVideo(
         Transformer.Builder(context)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(c: Composition, result: ExportResult) {
-                    onDone("Gata! Clip salvat la: ${outFile.absolutePath}")
+                    onDone(outFile, "Gata!")
                 }
                 override fun onError(c: Composition, result: ExportResult, e: ExportException) {
-                    onDone("Exportul a eșuat: ${e.message}")
+                    onDone(null, "Exportul a eșuat: ${e.message}")
                 }
             })
             .build()
             .start(composition, outFile.absolutePath)
     } catch (e: Exception) {
-        onDone("Exportul nu a pornit: ${e.message}")
+        onDone(null, "Exportul nu a pornit: ${e.message}")
     }
 }
 

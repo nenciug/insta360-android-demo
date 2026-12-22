@@ -9,10 +9,14 @@ import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.util.Size
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -64,12 +69,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.arashivision.sdk.media.api.work.WorkWrapper
 import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.RgbFilter
@@ -124,6 +132,7 @@ private fun StudioApp() {
     var tab by remember { mutableStateOf(Tab.HOME) }
     var media by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var selected by remember { mutableStateOf<MediaItem?>(null) }
+    var workSelected by remember { mutableStateOf<WorkWrapper?>(null) }
     var granted by remember { mutableStateOf(hasMediaPermission(context)) }
 
     val launcher = rememberLauncherForActivityResult(
@@ -163,6 +172,11 @@ private fun StudioApp() {
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+          val work = workSelected
+          if (work != null) {
+            BackHandler { workSelected = null }
+            WorkEditorScreen(work = work, onBack = { workSelected = null })
+          } else {
             when (tab) {
                 Tab.HOME -> HomeScreen(
                     media = media,
@@ -176,12 +190,14 @@ private fun StudioApp() {
                     media = media,
                     granted = granted,
                     onAskPermission = { launcher.launch(mediaPermissions()) },
-                    onPick = { selected = it; tab = Tab.EDITOR }
+                    onPick = { selected = it; tab = Tab.EDITOR },
+                    onOpenWork = { workSelected = it }
                 )
-                Tab.CAMERA -> CameraScreen()
+                Tab.CAMERA -> CameraScreen(onOpenWork = { workSelected = it })
                 Tab.EDITOR -> StudioEditorScreen(item = selected, media = media) { selected = it }
                 Tab.ME -> MeScreen(mediaCount = media.size)
             }
+          }
         }
     }
 }
@@ -267,9 +283,14 @@ private fun AlbumScreen(
     media: List<MediaItem>,
     granted: Boolean,
     onAskPermission: () -> Unit,
-    onPick: (MediaItem) -> Unit
+    onPick: (MediaItem) -> Unit,
+    onOpenWork: (WorkWrapper) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var source by remember { mutableStateOf("Telefon") }
     var filter by remember { mutableStateOf("Toate") }
+    LaunchedEffect(Unit) { CameraController.loadLocalWorks(context, scope) }
     val shown = when (filter) {
         "Video" -> media.filter { it.isVideo }
         "Foto" -> media.filter { !it.isVideo }
@@ -277,6 +298,47 @@ private fun AlbumScreen(
         else -> media
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Telefon", "Descărcate de pe cameră").forEach { src ->
+                FilterChip(
+                    selected = source == src,
+                    onClick = {
+                        source = src
+                        if (src != "Telefon") CameraController.loadLocalWorks(context, scope)
+                    },
+                    label = { Text(src) }
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (source != "Telefon") {
+            when {
+                CameraController.localLoading && CameraController.localWorks.isEmpty() ->
+                    InfoCard("Se încarcă", "Citesc materialele descărcate de pe cameră…")
+                CameraController.localWorks.isEmpty() ->
+                    InfoCard(
+                        "Nimic descărcat încă",
+                        "Conectează camera, deschide Galeria camerei și descarcă materiale. " +
+                            "Apar aici, cu miniaturi, gata de editat 360."
+                    )
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(CameraController.localWorks, key = { it.getIdenticalKey() }) { work ->
+                        WorkCell(
+                            work = work,
+                            selected = false,
+                            onOpen = { onOpenWork(work) },
+                            onToggleSelect = { onOpenWork(work) },
+                            onDownload = { onOpenWork(work) }
+                        )
+                    }
+                }
+            }
+            return@Column
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Toate", "Video", "Foto", "360").forEach { f ->
                 FilterChip(
@@ -300,24 +362,7 @@ private fun AlbumScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(shown, key = { it.id.toString() + it.isVideo }) { item ->
-                    Box(
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(CardBg)
-                            .clickable { onPick(item) }
-                            .padding(8.dp)
-                    ) {
-                        Column(modifier = Modifier.align(Alignment.BottomStart)) {
-                            Text(
-                                if (item.isVideo) "▶ ${formatDuration(item.durationMs)}" else "Foto",
-                                color = Accent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(item.name, fontSize = 11.sp, maxLines = 2)
-                        }
-                    }
+                    MediaThumbCell(item) { onPick(item) }
                 }
             }
         }
@@ -325,17 +370,95 @@ private fun AlbumScreen(
 }
 
 @Composable
+private fun MediaThumbCell(item: MediaItem, onClick: () -> Unit) {
+    val context = LocalContext.current
+    var thumb by remember(item.id, item.isVideo) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(item.id, item.isVideo) {
+        thumb = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.loadThumbnail(item.uri, Size(384, 384), null)
+            }.getOrNull()
+        }
+    }
+    Column(
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(CardBg)
+            .clickable { onClick() }
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f)) {
+            val bmp = thumb
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp.asImageBitmap(), contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(if (item.isVideo) "▶" else "▦", color = Color(0xFF8A94A8), fontSize = 26.sp)
+                }
+            }
+            if (item.isVideo) {
+                Box(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text("▶ ${formatDuration(item.durationMs)}",
+                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (item.looks360) {
+                Box(
+                    modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)
+                        .clip(RoundedCornerShape(6.dp)).background(Accent)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text("360°", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Text(
+            item.name, fontSize = 11.sp, maxLines = 2,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
 private fun MediaRow(item: MediaItem, onClick: () -> Unit) {
+    val context = LocalContext.current
+    var thumb by remember(item.id, item.isVideo) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(item.id, item.isVideo) {
+        thumb = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.loadThumbnail(item.uri, Size(192, 192), null)
+            }.getOrNull()
+        }
+    }
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = CardBg),
         shape = RoundedCornerShape(14.dp)
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(if (item.isVideo) "▶" else "▦", color = Accent, fontSize = 20.sp)
+            Box(
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                val bmp = thumb
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(), contentDescription = null,
+                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(if (item.isVideo) "▶" else "▦", color = Accent, fontSize = 20.sp)
+                }
+            }
             Spacer(Modifier.padding(horizontal = 6.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(item.name, maxLines = 1, fontWeight = FontWeight.Medium)
@@ -590,10 +713,13 @@ private fun exportClip(
 }
 
 @Composable
-private fun CameraScreen() {
+private fun CameraScreen(onOpenWork: (WorkWrapper) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var log by remember { mutableStateOf("Nicio comandă trimisă încă.") }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var sdkAppId by remember { mutableStateOf("") }
+    var sdkSecretKey by remember { mutableStateOf("") }
     val wifiResults = remember { mutableStateListOf<String>() }
     val bleResults = remember { mutableStateListOf<String>() }
 
@@ -603,189 +729,170 @@ private fun CameraScreen() {
 
     fun run(label: String, block: suspend () -> String) {
         log = "⏳ $label…"
+        CameraController.confirm("⏳ $label…")
         scope.launch {
             val result = block()
-            val failed = result.startsWith("Eroare") || result.contains("\"state\":\"error\"") ||
-                result.contains("error", ignoreCase = true) && result.length < 300
+            val failed = result.startsWith("Eroare") || result.contains("\"state\":\"error\"")
             log = if (failed) "✗ $label a eșuat:\n$result"
                   else "✓ $label — executat.\n$result"
+            CameraController.confirm(
+                if (failed) "✗ $label a eșuat" else "✓ $label — executat",
+                ok = !failed
+            )
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Camera X5", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        LivePreviewCard()
-        InfoCard("Stare conexiune", CameraController.status)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    permLauncher.launch(cameraPermissions())
-                    CameraController.scan(context, scope)
-                },
-                enabled = !CameraController.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("Caută camera") }
-            if (CameraController.connected) {
-                OutlinedButton(
-                    onClick = { CameraController.disconnect(context) },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Deconectează") }
-            } else {
-                OutlinedButton(
-                    onClick = {
-                        permLauncher.launch(cameraPermissions())
-                        CameraController.connectDirectWifi(context, scope)
-                    },
-                    enabled = !CameraController.busy,
-                    modifier = Modifier.weight(1f)
-                ) { Text("Conectare Wi-Fi direct") }
-            }
-        }
-        CameraController.scanned.forEach { bleDevice ->
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable {
-                    CameraController.connect(context, scope, bleDevice)
-                },
-                colors = CardDefaults.cardColors(containerColor = CardBg),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(bleDevice.name ?: "Cameră Insta360", fontWeight = FontWeight.Bold)
-                    Text("Apasă ca să te conectezi (Bluetooth → Wi-Fi → preview)",
-                        color = Color(0xFF8A94A8), fontSize = 13.sp)
-                }
-            }
-        }
-        CameraMediaSection { msg -> log = msg }
-        InfoCard(
-            "Cum te conectezi",
-            "1. Pornește camera X5, lângă telefon.\n" +
-                "2. Apasă „Caută camera” și permite Bluetooth/locația.\n" +
-                "3. Apasă pe camera găsită; aprobă conectarea Wi-Fi când Android o cere.\n" +
-                "Preview-ul și media apar aici automat. Totul e local, fără cont, fără servere."
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        // Preview + shutter stay fixed (not scrolling) so 360 drag works.
+        LivePreviewWithControls(
+            onOpenGallery = { CameraController.loadWorks(scope) },
+            onOpenWork = onOpenWork
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { run("Conexiune verificată ✓") { OscClient.info() } },
-                modifier = Modifier.weight(1f)
-            ) { Text("Verifică conexiunea") }
-            OutlinedButton(
-                onClick = { run("Listă fișiere primită ✓") { OscClient.listFiles() } },
-                modifier = Modifier.weight(1f)
-            ) { Text("Fișiere pe cameră") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { run("Poză făcută ✓") { OscClient.takePicture() } },
-                modifier = Modifier.weight(1f)
-            ) { Text("Poză") }
-            OutlinedButton(
-                onClick = { run("Înregistrare pornită ✓") { OscClient.startCapture() } },
-                modifier = Modifier.weight(1f)
-            ) { Text("▶ Înregistrează") }
-            OutlinedButton(
-                onClick = { run("Înregistrare oprită ✓") { OscClient.stopCapture() } },
-                modifier = Modifier.weight(1f)
-            ) { Text("■ Stop") }
-        }
-
-        Text("Caută dispozitive în jur", fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = {
-                    permLauncher.launch(cameraPermissions())
-                    wifiResults.clear()
-                    wifiResults += scanWifi(context)
-                },
-                modifier = Modifier.weight(1f)
-            ) { Text("Scanează Wi-Fi") }
-            OutlinedButton(
-                onClick = {
-                    permLauncher.launch(cameraPermissions())
-                    bleResults.clear()
-                    scanBle(context) { name ->
-                        if (name !in bleResults) bleResults += name
-                    }
-                },
-                modifier = Modifier.weight(1f)
-            ) { Text("Scanează Bluetooth") }
-        }
-        if (wifiResults.isNotEmpty()) {
-            InfoCard("Rețele Wi-Fi găsite", wifiResults.joinToString("\n"))
-        }
-        if (bleResults.isNotEmpty()) {
-            InfoCard("Dispozitive Bluetooth găsite", bleResults.joinToString("\n"))
-        }
-
-
-        Text("Mod de captură", fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { run("Mod schimbat: Foto ✓") { OscClient.setCaptureMode("image") } }, modifier = Modifier.weight(1f)) { Text("Foto") }
-            OutlinedButton(onClick = { run("Mod schimbat: Video ✓") { OscClient.setCaptureMode("video") } }, modifier = Modifier.weight(1f)) { Text("Video") }
-            OutlinedButton(onClick = { run("Setări cameră citite ✓") { OscClient.getOptions() } }, modifier = Modifier.weight(1f)) { Text("Setări cameră") }
-        }
-        Text("Rezoluție video (unde protocolul permite)", fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { run("Rezoluție setată: 5.7K/30 ✓") { OscClient.setFileFormat("mp4", 5760, 2880, 30) } }, modifier = Modifier.weight(1f)) { Text("5.7K/30") }
-            OutlinedButton(onClick = { run("Rezoluție setată: 4K/30 ✓") { OscClient.setFileFormat("mp4", 3840, 1920, 30) } }, modifier = Modifier.weight(1f)) { Text("4K/30") }
-            OutlinedButton(onClick = { run("Rezoluție setată: 4K/60 ✓") { OscClient.setFileFormat("mp4", 3840, 1920, 60) } }, modifier = Modifier.weight(1f)) { Text("4K/60") }
-        }
-        Button(
-            onClick = {
-                run("Descărcare finalizată ✓") {
-                    val listing = OscClient.listFiles()
-                    val url = Regex("https?://[^\"\\s]+").find(listing)?.value
-                    if (url == null) {
-                        "Nu am găsit niciun fișier descărcabil în răspunsul camerei:\n$listing"
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            permLauncher.launch(cameraPermissions())
+                            CameraController.scan(context, scope)
+                        },
+                        enabled = !CameraController.busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (CameraController.connected) "Caută din nou" else "Caută camera") }
+                    if (CameraController.connected) {
+                        OutlinedButton(
+                            onClick = { CameraController.disconnect(context) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Deconectează") }
                     } else {
-                        OscClient.download(context, url)
+                        OutlinedButton(
+                            onClick = {
+                                permLauncher.launch(cameraPermissions())
+                                CameraController.connectDirectWifi(context, scope)
+                            },
+                            enabled = !CameraController.busy,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Conectare Wi-Fi direct") }
                     }
                 }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Descarcă cel mai recent fișier de pe cameră") }
-
-
-        Text("SDK oficial cameră", fontWeight = FontWeight.SemiBold)
-        InfoCard(
-            "Control complet prin SDK",
-            "Aplicația include SDK-ul oficial (aceeași versiune ca varianta inițială " +
-                "funcțională din repo). Inițializarea se face doar când apeși butonul, " +
-                "local pe telefon. Activarea cu appId/secretKey e procesul producătorului; " +
-                "datele tale rămân doar pe dispozitiv, nu sunt trimise de aplicație nicăieri."
-        )
-        var appId by remember { mutableStateOf("") }
-        var secretKey by remember { mutableStateOf("") }
-        OutlinedTextField(
-            value = appId, onValueChange = { appId = it },
-            label = { Text("appId dezvoltator (opțional)") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = secretKey, onValueChange = { secretKey = it },
-            label = { Text("secretKey dezvoltator (opțional)") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(
-            onClick = {
-                if (appId.isNotBlank() && secretKey.isNotBlank()) {
-                    SdkBridge.saveDeveloperKeys(context, appId, secretKey)
+            }
+            item { InfoCard("Stare conexiune", CameraController.status) }
+            items(CameraController.scanned, key = { it.address }) { bleDevice ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        CameraController.connect(context, scope, bleDevice)
+                    },
+                    colors = CardDefaults.cardColors(containerColor = CardBg),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(bleDevice.name ?: "Cameră 360", fontWeight = FontWeight.Bold)
+                        Text("Apasă ca să te conectezi (Bluetooth → Wi-Fi → preview)",
+                            color = Color(0xFF8A94A8), fontSize = 13.sp)
+                    }
                 }
-                log = SdkBridge.init(context)
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Inițializează SDK-ul oficial") }
-
-        InfoCard("Răspuns cameră", log)
-        Text(
-            "Dacă verificarea dă eroare, firmware-ul camerei poate să nu răspundă la protocolul " +
-                "deschis OSC în modul curent. Aplicația îți spune clar, nu inventează răspunsuri.",
-            color = Color(0xFF8A94A8),
-            fontSize = 13.sp
-        )
+            }
+            item {
+                CameraMediaSection(
+                    onOpenWork = onOpenWork,
+                    onDownloaded = { msg -> log = msg }
+                )
+            }
+            item {
+                InfoCard(
+                    "Cum te conectezi",
+                    "1. Pornește camera X5, lângă telefon.\n" +
+                        "2. Apasă „Caută camera” și permite Bluetooth/locația.\n" +
+                        "3. Apasă pe camera găsită; aprobă conectarea Wi-Fi când Android o cere.\n" +
+                        "Preview-ul 360, butoanele Foto/Video, declanșatorul și galeria apar aici. " +
+                        "Totul e local, fără cont, fără servere."
+                )
+            }
+            item {
+                OutlinedButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showAdvanced) "Ascunde opțiunile avansate"
+                         else "Opțiuni avansate (protocol deschis, scanări, SDK)")
+                }
+            }
+            if (showAdvanced) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { run("Conexiune verificată") { OscClient.info() } },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Verifică conexiunea") }
+                            OutlinedButton(
+                                onClick = { run("Listă fișiere primită") { OscClient.listFiles() } },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Fișiere pe cameră") }
+                        }
+                        Text("Caută dispozitive în jur", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    permLauncher.launch(cameraPermissions())
+                                    wifiResults.clear()
+                                    wifiResults += scanWifi(context)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Scanează Wi-Fi") }
+                            OutlinedButton(
+                                onClick = {
+                                    permLauncher.launch(cameraPermissions())
+                                    bleResults.clear()
+                                    scanBle(context) { name ->
+                                        if (name !in bleResults) bleResults += name
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Scanează Bluetooth") }
+                        }
+                        if (wifiResults.isNotEmpty()) {
+                            InfoCard("Rețele Wi-Fi găsite", wifiResults.joinToString("\n"))
+                        }
+                        if (bleResults.isNotEmpty()) {
+                            InfoCard("Dispozitive Bluetooth găsite", bleResults.joinToString("\n"))
+                        }
+                        Text("SDK oficial cameră", fontWeight = FontWeight.SemiBold)
+                        InfoCard(
+                            "Control complet prin SDK",
+                            "Preview-ul, captura, galeria și editarea folosesc deja SDK-ul oficial, " +
+                                "local pe telefon. Datele de dezvoltator de mai jos sunt opționale " +
+                                "și rămân doar pe dispozitiv."
+                        )
+                        OutlinedTextField(
+                            value = sdkAppId, onValueChange = { sdkAppId = it },
+                            label = { Text("appId dezvoltator (opțional)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = sdkSecretKey, onValueChange = { sdkSecretKey = it },
+                            label = { Text("secretKey dezvoltator (opțional)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                if (sdkAppId.isNotBlank() && sdkSecretKey.isNotBlank()) {
+                                    SdkBridge.saveDeveloperKeys(context, sdkAppId, sdkSecretKey)
+                                }
+                                log = SdkBridge.init(context)
+                                CameraController.confirm(log)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Inițializează SDK-ul oficial") }
+                        InfoCard("Răspuns cameră", log)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -795,6 +902,7 @@ private fun cameraPermissions(): Array<String> {
     if (Build.VERSION.SDK_INT >= 31) {
         list += Manifest.permission.BLUETOOTH_SCAN
         list += Manifest.permission.BLUETOOTH_CONNECT
+        list += Manifest.permission.BLUETOOTH_ADVERTISE
     }
     list += Manifest.permission.ACCESS_FINE_LOCATION
     list += Manifest.permission.ACCESS_COARSE_LOCATION
