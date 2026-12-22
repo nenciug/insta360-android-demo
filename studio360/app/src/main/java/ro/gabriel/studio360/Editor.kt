@@ -580,13 +580,14 @@ private fun exportVideo(
                 .setFrameRate(fps)
                 .build()
         }
-        val sequences = mutableListOf(EditedMediaItemSequence.Builder(editedSegments).build())
+        // Media3 1.4.1: EditedMediaItemSequence has no Builder; use the
+        // (List<EditedMediaItem>, isLooping) constructor directly.
+        val sequences = mutableListOf(EditedMediaItemSequence(editedSegments))
         if (musicUri != null) {
             val musicItem = EditedMediaItem.Builder(ExoMediaItem.fromUri(musicUri))
                 .setRemoveVideo(true)
                 .build()
-            sequences += EditedMediaItemSequence.Builder(listOf(musicItem))
-                .setIsLooping(true).build()
+            sequences += EditedMediaItemSequence(listOf(musicItem), true)
         }
         val composition = Composition.Builder(sequences).build()
         Transformer.Builder(context)
