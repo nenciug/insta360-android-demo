@@ -270,6 +270,7 @@ private fun probeDurationSec(context: Context, uri: Uri): Float {
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun exportVideo(
     context: Context,
     src: Uri,
