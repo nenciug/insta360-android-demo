@@ -705,6 +705,37 @@ private fun CameraScreen() {
             modifier = Modifier.fillMaxWidth()
         ) { Text("Descarcă cel mai recent fișier de pe cameră") }
 
+
+        Text("SDK oficial cameră", fontWeight = FontWeight.SemiBold)
+        InfoCard(
+            "Control complet prin SDK",
+            "Aplicația include SDK-ul oficial (aceeași versiune ca varianta inițială " +
+                "funcțională din repo). Inițializarea se face doar când apeși butonul, " +
+                "local pe telefon. Activarea cu appId/secretKey e procesul producătorului; " +
+                "datele tale rămân doar pe dispozitiv, nu sunt trimise de aplicație nicăieri."
+        )
+        var appId by remember { mutableStateOf("") }
+        var secretKey by remember { mutableStateOf("") }
+        OutlinedTextField(
+            value = appId, onValueChange = { appId = it },
+            label = { Text("appId dezvoltator (opțional)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = secretKey, onValueChange = { secretKey = it },
+            label = { Text("secretKey dezvoltator (opțional)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = {
+                if (appId.isNotBlank() && secretKey.isNotBlank()) {
+                    SdkBridge.saveDeveloperKeys(context, appId, secretKey)
+                }
+                log = SdkBridge.init(context)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Inițializează SDK-ul oficial") }
+
         InfoCard("Răspuns cameră", log)
         Text(
             "Dacă verificarea dă eroare, firmware-ul camerei poate să nu răspundă la protocolul " +

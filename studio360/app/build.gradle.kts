@@ -10,10 +10,11 @@ android {
 
     defaultConfig {
         applicationId = "ro.gabriel.studio360"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     buildTypes {
@@ -50,4 +51,8 @@ dependencies {
     implementation("androidx.media3:media3-transformer:$media3")
     implementation("androidx.media3:media3-effect:$media3")
     implementation("androidx.media3:media3-common:$media3")
+
+    // Official SDK, same version as the initial working variant (9dc4ba1).
+    implementation("com.arashivision.sdk:sdk-camera:2.1.5")
+    implementation("com.arashivision.sdk:sdk-media:2.1.5")
 }
