@@ -1,67 +1,47 @@
 # 360 Studio
 
-Aplicație Android independentă (Kotlin + Jetpack Compose, design original dark)
-pentru camera 360 a lui Gabriel (Insta360 X5): album local, editor video local
-și control local al camerei.
+Aplicație Android independentă pentru camera X5 a lui Gabriel, rescrisă de la zero:
+un singur modul `app`, Kotlin + Jetpack Compose, dependențe minime și stabile.
 
-Nu este afiliată cu Insta360 și nu copiază numele, logo-ul, grafica sau textele
-aplicației oficiale. Fluxul (Acasă / Album / Cameră / Editor / Eu) e inspirat
-funcțional, implementarea e originală.
+Interfață complet în română, flux familiar: **Acasă / Album / Cameră / Editor / Eu**.
 
-## Principiu: 100% local
+## Principii
 
-- **Fără cont, fără cloud, fără telemetrie, fără analytics.**
-- **Fără verificări de număr de serie (SN)** și fără ocolirea vreunei protecții.
-- **Nicio conexiune la servere Insta360** (sau la orice server).
-- Permisiunea `INTERNET` e declarată doar pentru că Android o cere pentru
-  socket-uri/HTTP locale către camera aflată pe hotspotul ei Wi-Fi
-  (`192.168.42.1`). Cleartext e permis numai către acel IP
-  (`network_security_config.xml`). Codul nu conține niciun endpoint extern.
-- Editarea și exportul se fac pe telefon, cu Jetpack Media3 Transformer.
+- **100% local, pe dispozitiv.** Fără cont, fără servere externe, fără telemetrie.
+- **Fără verificări de număr de serie (SN).**
+- **Fără AI.**
+- Design și texte proprii; nu folosește nume, logo sau grafică proprietară.
+- Singura rețea: conexiunea locală directă la camera X5, pe hotspotul ei
+  (`192.168.42.1`), prin protocolul deschis OSC. Permisiunea `INTERNET` e
+  declarată doar pentru că Android o cere pentru socket-uri locale;
+  cleartext e permis numai către IP-ul camerei
+  (`res/xml/network_security_config.xml`).
 
-## Ce funcționează
+## Funcții
 
-- **Acasă**: rezumat local, clipuri recente, acces rapid la cameră/editor.
-- **Album**: galerie locală (MediaStore) cu filtre Video / Foto / 360,
-  previzualizare video (ExoPlayer) și deschidere în editor.
-- **Editor**: trim (RangeSlider), viteză 0.25x–3x, filtre (luminozitate /
-  contrast / saturație), text suprapus, selecție muzică, export H.264/AAC
-  în galerie (`Movies/360Studio`) prin Media3 Transformer.
-  - Limită cunoscută: mixarea piesei muzicale selectate în export nu e încă
-    implementată (se păstrează sunetul original).
-- **Cameră**: scanare Wi-Fi + BLE din jur (fără tracking de locație),
-  ghid de conectare la hotspotul X5 și control local prin protocolul deschis
-  **OSC** (Open Spherical Camera): info, listă fișiere, foto, start/stop video.
+- **Acasă**: rezumat local, materiale recente, acces rapid.
+- **Album**: galerie locală (MediaStore), filtre Toate/Video/Foto/360.
+- **Cameră**: ghid de conectare la hotspotul X5, verificare OSC, listă fișiere,
+  poză, start/stop înregistrare, scanare Wi-Fi și Bluetooth.
+- **Editor**: player, tăiere, viteză 0,25x–3x, filtru alb-negru, export local
+  cu Media3 Transformer în `Movies/360Studio`.
+- **Eu**: confidențialitate și despre.
 
-## Limite oneste ale conectării X5
+## Limite oneste
 
-Protocolul OSC e deschis, dar disponibilitatea lui depinde de firmware/mod:
-pe modelele recente hotspotul OSC are SSID terminat în `.OSC`. Dacă X5 nu
-răspunde pe OSC, aplicația îți spune asta clar, nu inventează API-uri.
-
-Controlul complet (preview live, parametri, stitching, export 360) e în
-**SDK-ul oficial Insta360 pentru Android**, care suportă X5, dar se obține
-doar prin aplicație la Insta360 (https://www.insta360.com/sdk/apply),
-cu `appId` + `secretKey` proprii, după aprobare (de regulă ~3 zile lucrătoare).
-Cu acele credențiale, SDK-ul (Camera SDK + Media SDK) se poate integra în
-acest proiect fără a schimba principiul local: SDK-ul vorbește cu camera,
-nu e nevoie de cont în aplicație.
-
-Surse: ghidul SDK Insta360 (onlinemanual.insta360.com/developer),
-documentația Insta360Develop (insta360develop.github.io),
-specificația OSC (developers.google.com/streetview/open-spherical-camera).
+- Controlul camerei merge prin OSC, a cărui disponibilitate depinde de
+  firmware/mod. Dacă X5 nu răspunde, aplicația spune clar eroarea.
+- Preview live 360 și stitching complet ar cere SDK-ul oficial al
+  producătorului, obținut prin aplicație la producător.
+- Textul din editor e păstrat ca notă; suprapunerea pe imagine vine ulterior.
 
 ## Build
 
-```bash
-./gradlew assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
-```
+CI: GitHub Actions (`.github/workflows/build-apk.yml`, copie de referință în
+`ci/build-apk.yml`). Runner-ul `ubuntu-latest` are deja Android SDK;
+workflow-ul instalează doar `platform-tools`, `platforms;android-35` și
+`build-tools;35.0.0`, apoi `gradle assembleDebug`. APK-ul iese ca artifact
+`360-studio-debug-apk`.
 
-Sau automat, la fiecare push, prin GitHub Actions
-(`.github/workflows/build-apk.yml`) — APK-ul se descarcă din Artifacts.
-
-Instalare pe telefon: copiază APK-ul pe telefon, deschide-l și permite
-instalarea din surse necunoscute pentru aplicația cu care îl deschizi.
-
-Cerințe: Android 8.0+ (minSdk 26), JDK 17, Android SDK 35.
+Local: JDK 17 + Android SDK 35, apoi `gradle assembleDebug` în acest folder
+(sau `./gradlew assembleDebug` după `gradle wrapper` o dată).

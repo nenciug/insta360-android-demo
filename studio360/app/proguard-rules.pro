@@ -1,1 +1,1 @@
-# 360 Studio - no custom rules needed for debug builds.
+# No custom rules. Release builds keep minify disabled for now.
