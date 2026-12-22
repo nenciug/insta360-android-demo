@@ -3,6 +3,7 @@ package ro.gabriel.studio360
 import android.app.Application
 import android.content.Context
 import com.arashivision.sdk.camera.InstaCameraSDK
+import com.arashivision.sdk.media.InstaMediaSDK
 
 /**
  * Bridge to the official camera SDK (com.arashivision.sdk:sdk-camera
@@ -28,6 +29,7 @@ object SdkBridge {
             InstaCameraSDK.init(app) {
                 cacheDir = app.externalCacheDir?.absolutePath
             }
+            InstaMediaSDK.init(app)
             initialized = true
             "SDK-ul oficial a fost inițializat local. " +
                 "Conectarea completă (preview live, moduri, stitching) " +

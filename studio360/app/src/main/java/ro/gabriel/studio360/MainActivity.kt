@@ -611,12 +611,55 @@ private fun CameraScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Camera X5", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        LivePreviewCard()
+        InfoCard("Stare conexiune", CameraController.status)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    permLauncher.launch(cameraPermissions())
+                    CameraController.scan(context, scope)
+                },
+                enabled = !CameraController.busy,
+                modifier = Modifier.weight(1f)
+            ) { Text("Caută camera") }
+            if (CameraController.connected) {
+                OutlinedButton(
+                    onClick = { CameraController.disconnect(context) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Deconectează") }
+            } else {
+                OutlinedButton(
+                    onClick = {
+                        permLauncher.launch(cameraPermissions())
+                        CameraController.connectDirectWifi(context, scope)
+                    },
+                    enabled = !CameraController.busy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Conectare Wi-Fi direct") }
+            }
+        }
+        CameraController.scanned.forEach { bleDevice ->
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable {
+                    CameraController.connect(context, scope, bleDevice)
+                },
+                colors = CardDefaults.cardColors(containerColor = CardBg),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(bleDevice.name, fontWeight = FontWeight.Bold)
+                    Text("Apasă ca să te conectezi (Bluetooth → Wi-Fi → preview)",
+                        color = Color(0xFF8A94A8), fontSize = 13.sp)
+                }
+            }
+        }
+        CameraMediaSection { msg -> log = msg }
         InfoCard(
             "Cum te conectezi",
-            "1. Pornește camera și activează Wi-Fi-ul ei din meniu.\n" +
-                "2. Conectează telefonul la rețeaua camerei (hotspotul ei).\n" +
-                "3. Revino aici și apasă „Verifică conexiunea”.\n" +
-                "Totul e local, direct între telefon și cameră. Fără cont, fără servere."
+            "1. Pornește camera X5, lângă telefon.\n" +
+                "2. Apasă „Caută camera” și permite Bluetooth/locația.\n" +
+                "3. Apasă pe camera găsită; aprobă conectarea Wi-Fi când Android o cere.\n" +
+                "Preview-ul și media apar aici automat. Totul e local, fără cont, fără servere."
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -684,13 +727,6 @@ private fun CameraScreen() {
             OutlinedButton(onClick = { run("Setez 4K/30") { OscClient.setFileFormat("mp4", 3840, 1920, 30) } }, modifier = Modifier.weight(1f)) { Text("4K/30") }
             OutlinedButton(onClick = { run("Setez 4K/60") { OscClient.setFileFormat("mp4", 3840, 1920, 60) } }, modifier = Modifier.weight(1f)) { Text("4K/60") }
         }
-        InfoCard(
-            "Preview live și control complet",
-            "Previzualizarea live 360, stabilizarea, stitching-ul și toate modurile speciale " +
-                "ale camerei cer SDK-ul oficial al producătorului. Aici ai tot ce permite " +
-                "protocolul deschis OSC, local, fără servere: conectare, foto, video, " +
-                "moduri, rezoluție/fps, fișiere și descărcare."
-        )
         Button(
             onClick = {
                 run("Descarc primul fișier din listă") {
@@ -754,7 +790,9 @@ private fun cameraPermissions(): Array<String> {
         list += Manifest.permission.BLUETOOTH_SCAN
         list += Manifest.permission.BLUETOOTH_CONNECT
     }
-    if (Build.VERSION.SDK_INT <= 32) list += Manifest.permission.ACCESS_FINE_LOCATION
+    list += Manifest.permission.ACCESS_FINE_LOCATION
+    list += Manifest.permission.ACCESS_COARSE_LOCATION
+    if (Build.VERSION.SDK_INT >= 33) list += Manifest.permission.POST_NOTIFICATIONS
     return list.toTypedArray()
 }
 
