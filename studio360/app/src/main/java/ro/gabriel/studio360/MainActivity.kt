@@ -653,7 +653,7 @@ private fun CameraScreen() {
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text(bleDevice.name, fontWeight = FontWeight.Bold)
+                    Text(bleDevice.name ?: "Cameră Insta360", fontWeight = FontWeight.Bold)
                     Text("Apasă ca să te conectezi (Bluetooth → Wi-Fi → preview)",
                         color = Color(0xFF8A94A8), fontSize = 13.sp)
                 }

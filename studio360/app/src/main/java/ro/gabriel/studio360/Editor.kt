@@ -83,6 +83,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.ui.PlayerView
+import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -534,7 +535,7 @@ private fun exportVideo(
             if (brightness != 0f) add(Brightness(brightness))
             if (contrast != 0f) add(Contrast(contrast))
             if (saturation != 0f) {
-                add(HslAdjustment.Builder().setSaturation(saturation).build())
+                add(HslAdjustment.Builder().adjustSaturation(saturation).build())
             }
             if (temperature != 0f) {
                 val warm = temperature * 0.15f
@@ -559,7 +560,7 @@ private fun exportVideo(
             }
             val text = listOf(sticker, overlayText).filter { it.isNotBlank() }.joinToString(" ")
             if (text.isNotBlank()) {
-                add(OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(textBitmap(text)))))
+                add(OverlayEffect(ImmutableList.of(BitmapOverlay.createStaticBitmapOverlay(textBitmap(text)))))
             }
             val (w, h) = outputSize(aspect, resolution)
             if (w > 0 && h > 0) {
@@ -579,13 +580,13 @@ private fun exportVideo(
                 .setFrameRate(fps)
                 .build()
         }
-        val sequences = mutableListOf(EditedMediaItemSequence.withAudioAndVideoFrom(editedSegments))
+        val sequences = mutableListOf(EditedMediaItemSequence.Builder(editedSegments).build())
         if (musicUri != null) {
             val musicItem = EditedMediaItem.Builder(ExoMediaItem.fromUri(musicUri))
                 .setRemoveVideo(true)
                 .build()
-            sequences += EditedMediaItemSequence.withAudioFrom(listOf(musicItem))
-                .buildUpon().setIsLooping(true).build()
+            sequences += EditedMediaItemSequence.Builder(listOf(musicItem))
+                .setIsLooping(true).build()
         }
         val composition = Composition.Builder(sequences).build()
         Transformer.Builder(context)
