@@ -261,6 +261,7 @@ private fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlbumScreen(
     media: List<MediaItem>,
@@ -383,7 +384,7 @@ private fun VideoPlayer(item: MediaItem, speed: Float) {
     )
 }
 
-@OptIn(UnstableApi::class)
+@OptIn(ExperimentalMaterial3Api::class, UnstableApi::class)
 @Composable
 private fun EditorScreen(
     item: MediaItem?,
